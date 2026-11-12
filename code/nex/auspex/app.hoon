@@ -208,6 +208,11 @@
           [%fall %& [/ %'proto-pub'] [[/auspex %proto] *proto:uc]]
           ::  the writer. %fall, so an existing live process is kept.
           [%fall %& [/ %'main.sig'] [[/ %sig] ~]]
+          ::  groups.json: the /public road +grant-public names for the
+          ::  shell. %stay, so a load keeps it: dropped, it would close
+          ::  the group and reopen the ask on Permits until the writer
+          ::  laid it again.
+          [%stay %& [/ %'groups.json']]
           ::  /caps: WHAT THIS INSTANCE MAY REACH, and the one thing
           ::  every jael reach below is gated on. %over and DENIED, on
           ::  every load, because a veto cannot be caught: the road is
@@ -972,23 +977,24 @@
 ::
 ::  ── permissions ─────────────────────────────────────────────────────
 ::
-::  +grant-public: whitelist a POKE road to /main.sig in the `public`
+::  +grant-public: open a POKE road to /main.sig to the `public`
 ::  usergroup, so any ship may hand us a chain.
 ::
-::    The sanctioned path: a grant lands through the registry's %how
-::    action, which validates the roads against the sender's registered
-::    prefix and merges them server-side, so lattice's grants in the same
-::    group survive untouched. A direct write to how.weir does none of that.
+::    The road goes in our own groups.json, relative to our root, under
+::    the /public key, and the shell derives the group from it once the
+::    owner grants it on Permits. That is develop's way; our dist
+::    kernel's reg-how compat wrote the same entry, so one source runs on
+::    both (version 25). Read-modify-write, as that compat did: other
+::    keys survive, and an unchanged entry is not rewritten, since the
+::    shell derives the groups again on every change to the file.
 ::
 ::    The grant is a ROAD, not a mark: a peer that can reach /main.sig can
 ::    address any marc at it, %auspex-action included. +apply's
 ::    provenance check (+may-act) is what makes that harmless.
 ::
-::  +grant-public: put our writer in the public usergroup so another ship
-::  may poke it. desk.hoon reaches for +get-here-abs at this exact spot
-::  and may, being a host-layer nexus; we register +writer-rail instead.
-::  If the group is absent the arm already says so and delivery stays
-::  local, which is the honest degradation rather than a crash.
+::    If the group is absent the arm says so and delivery stays local,
+::    which is the honest degradation rather than a crash.
+::
 ::  +exists-soft: +peek-exists, but a VETO answers no instead of killing
 ::  the fiber. +peek-soft handles [~ %veto *] with [%done ~]; the hard
 ::  peek does not, and the writer is not a fiber that may die - a crashed
@@ -1014,25 +1020,20 @@
   ;<  ok=?  bind:m  (exists-soft gdir)
   ?.  ok
     (warn "auspex: other ships cannot deliver mail here: no public usergroup is reachable; grant /sys/ames/usergroups/ at /apps/grubbery/permits, then reload")
-  ::  SOFT, both of them. A veto is a crashed event, so it rolls back
-  ::  whatever this fiber already wrote - and that is not hypothetical
-  ::  here: /sys/ames/registry was missing from weir.json, the key probe's
-  ::  %set-caps landed, +do-set-caps wrote /caps and then ran rise work
-  ::  that reached this arm, and the veto took the /caps write with it. The
-  ::  app then reported "not granted the key road" on a ship where that
-  ::  road WAS granted.
-  ::
-  ::  The arm already degrades honestly when there is no usergroup; these
-  ::  make it degrade the same way when the ROAD is refused, which is what
-  ::  the weir.json copy above promises.
-  ;<  reg=(unit tang)  bind:m  (reg-register-at-soft:io writer-rail)
-  ?^  reg
-    (warn "auspex: other ships cannot deliver mail here: the registry road is refused; grant /sys/ames/registry at /apps/grubbery/permits, then reload")
-  ;<  how=(unit tang)  bind:m
-    %+  reg-how-soft:io  /public
-    [make=~ poke=(sy ~[`road:tarball`(rf root / %'main.sig')]) peek=~]
-  ?~  how  (pure:m ~)
-  (warn "auspex: other ships cannot deliver mail here: the registry refused the public grant")
+  ::  our own file, so no road to be refused; SOFT so a write that
+  ::  fails warns instead of failing the writer
+  =/  at=road:tarball  (rf root / %'groups.json')
+  ;<  cur=(unit *)  bind:m  (peek-noun at)
+  =/  old=(unit json)  ?~(cur ~ ((soft json) u.cur))
+  =/  obj=(map @t json)  ?.(?=([~ %o *] old) ~ p.u.old)
+  =/  ent=json
+    (pairs:enjs:format ~[['make' a+~] ['poke' a+~[s+'/main.sig']] ['peek' a+~]])
+  =/  new=json  [%o (~(put by obj) '/public' ent)]
+  ?:  =(`new old)  (pure:m ~)
+  ;<  err=(unit tang)  bind:m
+    (over-as-soft:io at [[/ %json] new] [/ %json])
+  ?~  err  (pure:m ~)
+  (warn "auspex: other ships cannot deliver mail here: groups.json was not written")
 ::
 ::  ── the writer ──────────────────────────────────────────────────────
 ::
@@ -2712,6 +2713,11 @@
         ::  on a ship where that road was granted, and no veto naming
         ::  auspex was ever logged, because the one that mattered was
         ::  about a road auspex never asked for.
+        ::
+        ::  Since version 25 nothing here pokes the registry: the grant
+        ::  is our own groups.json, and develop has no registry. The
+        ::  road is still declared, as armillary's is; drop it once no
+        ::  supported kernel needs it.
           %+  line  '/sys/ames/registry'
           'publish this ship as somewhere mail can be delivered. Refuse this and you can still read and send; people just cannot reach you first'
         ::  the peer mirror: another ship's auspex is a writer under
@@ -2759,7 +2765,7 @@
 ::    still runs auspex in /apps. Delivery to such a ship fails; nothing
 ::    is mis-sent, because a bad road is refused rather than rerouted.
 ::
-++  remote-install  ^-(path /apps/'shell.shell'/desks/'auspex.desk'/desk/data/'auspex.auspex_app')
+++  remote-install  ^-(path /apps/shell/desks/'auspex.desk'/desk/data/'auspex.auspex_app')
 ++  remote-road
   |=  [=road:tarball shp=@p]
   ^-  road:tarball
@@ -3232,13 +3238,16 @@
 ::  client that consumes it is the reviewed one and a port that quietly
 ::  changed the contract would be a rewrite wearing a port's name.
 ::
-::  +srv: the HTTP response door. A response goes straight to eyre's
-::  server-state grub, never through /ui/main.sig, and the door's road
-::  is a sample http-res:io still takes and does not use. A dropped
+::  +srv: the HTTP response core. A response goes straight to eyre's
+::  server-state grub, never through /ui/main.sig. A dropped
 ::  connection reaches /ui/main.sig from the kernel as a cancel, and
 ::  +http-loop culls that request's fiber.
 ::
-++  srv  ~(. http-res:io [%| 1 %& ~ %'main.sig'])
+::    Bare, not bound to a road: develop's http-res is a core, the dist
+::    kernel's a door whose road is unused, and taken bare it builds on
+::    both (version 25).
+::
+++  srv  http-res:io
 ::
 ::  +http-loop: /ui/main.sig's request loop. It is the kernel's
 ::  http-dispatch:io less what any grub could abuse.
@@ -3299,11 +3308,6 @@
 ::    counting our own layout, which this file declares.
 ::
 ++  req-dir   ^-(path /ui/requests)
-::  +writer-rail: the writer's own rail, nexus-relative. Declared by the
-::  /main.sig row in +on-load, so it is our layout rather than a guess
-::  about where we are installed. The usergroup registry wants a rail and
-::  a sandboxed app has no absolute one to give it.
-++  writer-rail  ^-(rail:tarball [/ %'main.sig'])
 ++  nexus-root  ^-(@ud (lent req-dir))
 ::
 ::  +handle-request: one HTTP request, on its own ephemeral fiber.
