@@ -159,6 +159,7 @@
               color+s+'#1E1B4B'
               image+s+'/grubbery/tiles/icon/auspex'
               href+s+'/apps/auspex'
+              kind+s+'app'
           ==
           ::  link.json: WHO THIS NEXUS CLAIMS TO BE, in the form the
           ::  shell SCANS. +read-app-aliases walks /apps and each desk's data
