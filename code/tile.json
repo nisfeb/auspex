@@ -3,5 +3,6 @@
   "info": "Signed mail, verified end to end",
   "color": "#1E1B4B",
   "image": "/grubbery/tiles/icon/auspex",
-  "href": "/apps/auspex"
+  "href": "/apps/auspex",
+  "kind": "app"
 }
